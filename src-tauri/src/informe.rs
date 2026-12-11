@@ -68,7 +68,7 @@ fn report_schema() -> Value {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_informe(state: State<AppState>, day: i64) -> Option<String> {
     let db = state.db.lock().ok()?;
     db.query_row("SELECT json FROM informes WHERE day=?1", params![day], |r| r.get(0)).ok()

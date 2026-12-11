@@ -38,6 +38,8 @@ Lienzo es portable cuando encuentra una carpeta `datos` junto a su ejecutable. S
 | Pausar captura | Botón ‖ arriba o desde la bandeja |
 | Opacidad | Botón ◐ arriba (30 % a 100 %) |
 | Vista compacta | Botón de encoger arriba, o haz la ventana angosta: muestra la hora actual con lo que vas copiando |
+| Moverse entre horas (compacta) | Barra izquierda: pasa el mouse para ver las horas anteriores con cuántas copias tiene cada una, y clic para ir a esa hora |
+| Fijados (compacta) | Siempre visibles en la barra derecha; al pasar el mouse se abre con el texto completo, sin tapar el tablero |
 | Volver a la vista completa | Botón de agrandar en la vista compacta |
 | Colores de Windows | Tercer círculo de temas: usa el color de acento configurado en Windows |
 | App de origen | Cada tarjeta muestra de qué programa se copió; también puedes buscar por él («chrome», «excel»…) |

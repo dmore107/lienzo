@@ -79,7 +79,11 @@ fn prefs(state: &AppState) -> Prefs {
 pub fn init(app: &AppHandle) {
     let state = app.state::<AppState>();
     let p = prefs(&state);
-    purge(&state, p.days);
+    // Borrar capturas viejas puede tardar: en segundo plano para no retrasar la ventana
+    {
+        let (h, days) = (app.clone(), p.days);
+        thread::spawn(move || purge(&h.state::<AppState>(), days));
+    }
     let b = app.state::<Bitacora>();
     if let Ok(mut f) = b.filter.lock() {
         *f = Filter { apps: p.apps.clone(), title: p.title.to_lowercase() };
@@ -346,7 +350,7 @@ pub struct Setup {
     ocr: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn bitacora_setup(app: AppHandle) -> Setup {
     let state = app.state::<AppState>();
     let p = prefs(&state);
@@ -360,7 +364,7 @@ pub fn bitacora_setup(app: AppHandle) -> Setup {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_bitacora(app: AppHandle, on: bool, apps: Vec<String>, title: String, days: i64) -> Result<(), String> {
     if ![7, 15, 30].contains(&days) {
         return Err("Opción no válida".into());
@@ -387,7 +391,7 @@ pub fn set_bitacora(app: AppHandle, on: bool, apps: Vec<String>, title: String, 
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_bitacora(state: State<AppState>, from: i64, to: i64) -> Result<Vec<Entry>, String> {
     let d = dir(&state);
     let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -413,7 +417,7 @@ pub fn list_bitacora(state: State<AppState>, from: i64, to: i64) -> Result<Vec<E
 }
 
 /// Borra lo registrado entre `from` y `to` (p. ej. un día completo).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_bitacora(state: State<AppState>, from: i64, to: i64) -> Result<usize, String> {
     let (images, n) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -450,8 +454,8 @@ mod sys {
             Threading::{GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION},
         },
         UI::WindowsAndMessaging::{
-            CallNextHookEx, DispatchMessageW, EnumWindows, GetAncestor, GetMessageW, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
-            GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, SetWindowsHookExW, TranslateMessage, WindowFromPoint, GA_ROOT,
+            CallNextHookEx, DispatchMessageW, EnumWindows, GetAncestor, GetMessageW, GetWindowLongW, GetWindowRect, InternalGetWindowText,
+            GetWindowThreadProcessId, IsWindowVisible, SetWindowsHookExW, TranslateMessage, WindowFromPoint, GA_ROOT,
             GWL_EXSTYLE, MSG, MSLLHOOKSTRUCT, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_RBUTTONDOWN, WS_EX_TOOLWINDOW,
         },
     };
@@ -490,15 +494,13 @@ mod sys {
         });
     }
 
+    /// Título de la ventana. InternalGetWindowText lee el texto guardado sin enviar mensajes al
+    /// programa: GetWindowTextLength/GetWindowText se quedaban esperando si alguna app estaba colgada.
     fn text_of(hwnd: HWND) -> String {
         unsafe {
-            let n = GetWindowTextLengthW(hwnd);
-            if n <= 0 {
-                return String::new();
-            }
-            let mut buf = vec![0u16; n as usize + 1];
-            let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
-            String::from_utf16_lossy(&buf[..len.max(0) as usize])
+            let mut buf = [0u16; 512];
+            let len = InternalGetWindowText(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+            String::from_utf16_lossy(&buf[..len.clamp(0, buf.len() as i32) as usize])
         }
     }
 

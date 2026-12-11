@@ -166,7 +166,7 @@ fn file_name(title: &str, fallback: &str) -> String {
 }
 
 /// `when` es la fecha ya formateada por la interfaz (p. ej. "27 oct 2026 · 10:30").
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_session(app: AppHandle, id: String, format: String, when: String) -> Result<String, String> {
     let state = app.state::<AppState>();
     let (kind, title, duration_ms, acta): (String, String, i64, String) = {

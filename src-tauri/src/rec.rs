@@ -98,7 +98,7 @@ fn get_session(state: &AppState, id: &str) -> Option<Session> {
         .flatten()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_sessions(state: State<AppState>) -> Result<Vec<Session>, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
     let mut st = db.prepare(&format!("SELECT {SCOLS} FROM sessions ORDER BY ts")).map_err(|e| e.to_string())?;
@@ -138,7 +138,7 @@ pub fn update_session(state: State<AppState>, id: String, patch: Patch) -> Resul
     apply_patch(&db, &id, patch).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_session(app: AppHandle, state: State<AppState>, id: String) -> Result<(), String> {
     if current(&app).id == id {
         return Err("Detén la grabación antes de eliminarla".into());
@@ -152,7 +152,7 @@ pub fn delete_session(app: AppHandle, state: State<AppState>, id: String) -> Res
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_session_folder(state: State<AppState>, id: String) -> Result<(), String> {
     let dir = session_dir(&state, &id);
     if !dir.is_dir() {

@@ -391,7 +391,7 @@ fn status(app: AppHandle, state: State<AppState>) -> Status {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_items(state: State<AppState>) -> Result<Vec<Item>, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
     let mut st = db.prepare(&format!("SELECT {COLS} FROM items ORDER BY ts")).map_err(|e| e.to_string())?;
@@ -446,7 +446,7 @@ struct ItemPatch {
 }
 
 /// Varios cambios en una sola transacción (p. ej. al pasar todo el tablero a modo libre).
-#[tauri::command]
+#[tauri::command(async)]
 fn update_items(state: State<AppState>, patches: Vec<ItemPatch>) -> Result<(), String> {
     let mut db = state.db.lock().map_err(|e| e.to_string())?;
     let tx = db.transaction().map_err(|e| e.to_string())?;
@@ -461,7 +461,7 @@ fn create_text(state: State<AppState>, content: String) -> Result<Item, String> 
     state.insert("text", &content, "", &hex(hash_bytes(content.as_bytes())), "")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_image(state: State<AppState>, data_url: String) -> Result<Item, String> {
     let b64 = data_url.split_once(',').map(|x| x.1).unwrap_or(&data_url);
     let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
@@ -472,7 +472,7 @@ fn create_image(state: State<AppState>, data_url: String) -> Result<Item, String
     state.save_rgba(w, h, raw, &hx, "")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_forever(state: State<AppState>, id: String) -> Result<(), String> {
     let image: Option<String> = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -489,7 +489,7 @@ fn delete_forever(state: State<AppState>, id: String) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn empty_trash(state: State<AppState>) -> Result<usize, String> {
     let (images, n) = {
         let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -506,7 +506,7 @@ fn empty_trash(state: State<AppState>) -> Result<usize, String> {
     Ok(n + rec::purge_trash(&state, None))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn copy_item(app: AppHandle, state: State<AppState>, id: String, paste: bool) -> Result<(), String> {
     let it = state.get(&id).ok_or("no existe")?;
     state.writing.store(true, Ordering::SeqCst);
@@ -577,12 +577,33 @@ fn system_colors() -> SysColors {
     SysColors { accent, dark }
 }
 
+const COMPACT_SIZE: (f64, f64) = (460.0, 740.0);
+const FULL_SIZE: (f64, f64) = (1180.0, 800.0);
+
+/// Alto deseado, sin pasar del área útil de la pantalla (portátiles de 768 px).
+fn max_height(w: &tauri::WebviewWindow, want: f64) -> f64 {
+    match w.current_monitor() {
+        Ok(Some(m)) => want.min(m.work_area().size.height as f64 / m.scale_factor() - 32.0).max(420.0),
+        _ => want,
+    }
+}
+
+/// Al abrir: si la ventana no cabe en la pantalla, se acorta y se vuelve a centrar.
+fn fit_height(w: &tauri::WebviewWindow, want: f64) {
+    let h = max_height(w, want);
+    if h < want {
+        let _ = w.set_size(tauri::LogicalSize::new(FULL_SIZE.0, h));
+        let _ = w.center();
+    }
+}
+
 /// Cambia entre la vista compacta (tipo widget, abajo a la derecha) y la completa (centrada).
 #[tauri::command]
 fn set_compact(app: AppHandle, value: bool) {
     use tauri::{LogicalPosition, LogicalSize};
     let Some(w) = app.get_webview_window("main") else { return };
-    let (cw, ch) = if value { (400.0, 560.0) } else { (1180.0, 740.0) };
+    let (cw, want) = if value { COMPACT_SIZE } else { FULL_SIZE };
+    let ch = max_height(&w, want);
     let _ = w.set_size(LogicalSize::new(cw, ch));
     if value {
         if let Ok(Some(m)) = w.current_monitor() {
@@ -669,7 +690,11 @@ fn main() {
             app.manage(rec::Recorder::default());
             app.manage(transcribe::Transcriber::default());
             app.manage(bitacora::Bitacora::default());
-            purge_old_trash(&app.state::<AppState>());
+            // La limpieza de la papelera borra archivos: en segundo plano para no retrasar la ventana
+            {
+                let h = app.handle().clone();
+                std::thread::spawn(move || purge_old_trash(&h.state::<AppState>()));
+            }
             rec::recover(&app.state::<AppState>());
             transcribe::recover(&app.state::<AppState>());
 
@@ -744,12 +769,14 @@ fn main() {
             // Al iniciar con Windows queda solo en la bandeja; abierto a mano, se muestra.
             let autostarted = std::env::args().any(|a| a == AUTOSTART_ARG);
             if let Some(w) = app.get_webview_window("main") {
-                // Efecto de vidrio de Windows detrás de la ventana
+                // Efecto de vidrio de Windows detrás de la ventana. Acrílico vuelve lento arrastrar y
+                // redimensionar en Windows 10 y en Windows 11 21H2: se usa Mica (Windows 11) y si no, desenfoque.
                 #[cfg(windows)]
                 {
-                    let _ = window_vibrancy::apply_acrylic(&w, Some((0, 0, 0, 0)))
-                        .or_else(|_| window_vibrancy::apply_mica(&w, None));
+                    let _ = window_vibrancy::apply_mica(&w, None)
+                        .or_else(|_| window_vibrancy::apply_blur(&w, Some((0, 0, 0, 0))));
                 }
+                fit_height(&w, FULL_SIZE.1);
                 if !autostarted {
                     let _ = w.show();
                     let _ = w.set_focus();

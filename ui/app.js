@@ -184,8 +184,8 @@ function compactLabel(){
 }
 function updateCompact(){
   const c=innerWidth<700; if(c===compact)return;
-  compact=c; document.body.classList.toggle('compact',c); document.body.classList.remove('show-pins');
-  $('#cPins').classList.remove('on'); goHome(); lastKey=''; render();
+  compact=c; document.body.classList.toggle('compact',c); document.body.classList.remove('rail-pins','rail-hours');
+  goHome(); lastKey=''; render();
 }
 function shiftHour(dir){const s=(state.zoom==='hour'&&state.sel!=null?state.sel:hourStart(state.cursor))+dir*H;state.zoom='hour';state.sel=s;state.cursor=s;render()}
 function setCompactPref(v){try{localStorage.setItem('lienzo-compacto',v?'1':'0')}catch(e){}invoke('set_compact',{value:v})}
@@ -194,7 +194,6 @@ $('#cNext').onclick=()=>shiftHour(1);
 $('#cNew').onclick=()=>openEditor('new');
 $('#cSearch').onclick=()=>openSearch();
 $('#cHide').onclick=()=>invoke('hide_window');
-$('#cPins').onclick=()=>{const on=document.body.classList.toggle('show-pins');$('#cPins').classList.toggle('on',on)};
 $('#cExpand').onclick=()=>setCompactPref(false);
 $('#bCompact').onclick=()=>setCompactPref(true);
 const track=$('#track');
@@ -331,12 +330,12 @@ function resetFree(){
   patchMany(live().filter(i=>i.ts>=a&&i.ts<b&&i.x!=null).map(i=>[i,{x:null,y:null}]));
   renderCanvasKeep(true); toast('Tablero acomodado');
 }
-function refreshStill(){lastKey=range().join('-');renderTimeline();renderCanvas();renderSide()}
+function refreshStill(){lastKey=range().join('-');renderTimeline();renderCanvas();renderSide();renderHours()}
 
 /* Arrastrar tarjetas */
 const layer=$('#layer'), side=$('#side'); let drag=null;
 layer.addEventListener('pointerdown',e=>{
-  if(compact){if(!e.target.closest('#side'))document.body.classList.remove('show-pins'),$('#cPins').classList.remove('on');return}
+  if(compact)return;
   const c=e.target.closest('.card'); if(!c||e.target.closest('button')||e.button!==0)return;
   const it=byId(c.dataset.id), bd=$('#board'), br=bd.getBoundingClientRect(), x=parseFloat(c.style.left), y=parseFloat(c.style.top);
   drag={c,it,dx:e.clientX-br.left-x,dy:e.clientY-br.top+bd.scrollTop-y,ox:x,oy:y,x,y,moved:false};
@@ -411,12 +410,12 @@ $('#emptyTrash').onclick=async()=>{
 function renderSide(){
   const pins=pinnedList();
   const trash=items.filter(i=>i.deletedAt).sort((a,b)=>b.deletedAt-a.deletedAt);
-  $('#pinCount').textContent=pins.length; $('#trashCount').textContent=trash.length;
+  $('#pinCount').textContent=pins.length; $('#railCount').textContent=pins.length; $('#trashCount').textContent=trash.length;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===state.tab));
   moveInd('#tabs',document.querySelector(`#tabs button[data-t="${state.tab}"]`));
   const isT=state.tab==='trash', list=isT?trash:pins;
   $('#sideList').innerHTML=list.map(i=>{
-    const prev=i.type==='image'?`<img src="${i.thumb||i.src}" alt="" draggable="false" loading="lazy">`:isSess(i)?`<p>${esc(sessTitle(i))}</p>`:`<p>${esc(i.content)}</p>`;
+    const prev=i.type==='image'?`<img src="${i.thumb||i.src}" alt="" draggable="false" loading="lazy">`:isSess(i)?`<p>${esc(sessTitle(i))}</p>`:`<p>${esc(i.content)}</p><span class="pmini">${esc(mini(i.content))}</span>`;
     const acts=isT
       ?`<button data-a="restore" title="Restaurar">${I.restore}</button><button data-a="kill" title="Eliminar definitivamente">${I.x}</button>`
       :`<button data-a="copy" title="Copiar">${I.copy}</button><button data-a="unpin" title="Quitar de fijados">${I.x}</button>`;
@@ -426,6 +425,59 @@ function renderSide(){
   $('#sideEmpty').style.display=list.length?'none':'flex';
   $('#sfoot').classList.toggle('show',isT&&trash.length>0);
 }
+/* Dos primeras letras visibles de un texto, para la barra de fijados plegada */
+function mini(t){const m=String(t).replace(/\s+/g,' ').trim().match(/[\p{L}\p{N}]/gu);return m?cap(m.slice(0,2).join('').toLowerCase()):'·'}
+
+/* ---- Vista compacta: barras laterales que se despliegan al pasar el mouse ----
+   Izquierda, las horas; derecha, los fijados. Al abrirse empujan el tablero en vez de taparlo. */
+const RAILS={hours:$('#hrail'),pins:side}, railT={};
+function railOpen(k,v){
+  clearTimeout(railT[k]);
+  railT[k]=setTimeout(()=>{
+    // Con el menú de clic derecho abierto no se cierra, para no mover lo que se está usando
+    if(!v&&$('#ctx').classList.contains('open'))return railOpen(k,false);
+    document.body.classList.toggle('rail-'+k,v);
+    if(v&&k==='hours')scrollHourIntoView();
+    if(!v&&k==='pins'&&state.tab!=='pins'){state.tab='pins';renderSide()}
+  },v?130:280);
+}
+Object.entries(RAILS).forEach(([k,el])=>{
+  el.addEventListener('pointerenter',()=>{if(compact)railOpen(k,true)});
+  el.addEventListener('pointerleave',()=>{if(compact)railOpen(k,false)});
+});
+
+/* Mini línea de tiempo: horas con copias (más la actual), de la más reciente a la más antigua */
+const HOURS_MAX=72;
+function dayName(t){
+  const s=startOfDay(t), n=startOfDay(Date.now());
+  return s===n?'Hoy':s===n-D?'Ayer':cap(new Date(t).toLocaleDateString('es-CO',{weekday:'short',day:'numeric',month:'short'}).replace(/\./g,''));
+}
+function renderHours(){
+  if(!compact)return;
+  const counts=new Map(), now=hourStart(Date.now());
+  for(const i of items){if(!i.deletedAt){const h=hourStart(i.ts);counts.set(h,(counts.get(h)||0)+1)}}
+  if(!counts.has(now))counts.set(now,0);
+  const sel=state.zoom==='hour'&&state.sel!=null?state.sel:null;
+  if(sel!=null&&!counts.has(sel))counts.set(sel,0);
+  const hours=[...counts.keys()].sort((a,b)=>b-a).slice(0,HOURS_MAX);
+  let day=null, html='';
+  for(const h of hours){
+    const d=startOfDay(h);
+    if(d!==day){day=d;const s=d===startOfDay(now)?'Hoy':d===startOfDay(now)-D?'Ayer':new Date(h).toLocaleDateString('es-CO',{day:'numeric',month:'short'}).replace(/\./g,'');
+      html+=`<div class="hday"><span class="dl">${esc(dayName(h))}</span><span class="ds">${esc(s)}</span></div>`}
+    const n=counts.get(h), hh=pad(new Date(h).getHours());
+    html+=`<button class="hr${h===sel?' on':''}${h===now?' now':''}" data-h="${h}" title="${esc(dayName(h))} · ${hh}:00 — ${n} ${n===1?'elemento':'elementos'}">`
+      +`<span class="hn">${hh}</span><span class="hf">:00</span><span class="hc">${n||''}</span><i style="--n:${Math.min(n,12)}"></i></button>`;
+  }
+  $('#hlist').innerHTML=html;
+  scrollHourIntoView();
+}
+function scrollHourIntoView(){const b=$('#hlist .hr.on');if(b)b.scrollIntoView({block:'nearest'})}
+$('#hlist').addEventListener('click',e=>{
+  const b=e.target.closest('.hr'); if(!b)return;
+  const h=+b.dataset.h; state.zoom='hour'; state.sel=h; state.cursor=h; render();
+});
+
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.tab=b.dataset.t;renderSide()});
 $('#sideList').addEventListener('click',async e=>{
   const row=e.target.closest('.pin'); if(!row)return; const it=byId(row.dataset.id);
@@ -1140,7 +1192,7 @@ listen('check-update',()=>checkUpdate(true));
 listen('thumbs-ready',async()=>{try{const rows=await invoke('list_items');rows.forEach(r=>{const it=byId(r.id);if(it&&r.thumb)it.thumb=fileSrc(r.thumb)});refreshStill()}catch(e){}});
 
 /* ================= INICIO ================= */
-function render(){renderTimeline();renderCanvas();renderSide()}
+function render(){renderTimeline();renderCanvas();renderSide();renderHours()}
 window.addEventListener('resize',()=>{const was=compact;updateCompact();if(was!==compact)return;renderTimeline();relayout()});
 /* ================= MENÚ DE CLIC DERECHO ================= */
 const TONES=[['','Sin tono'],['gris','Gris'],['grafito','Grafito'],['azul','Azul'],['verde','Verde'],['ambar','Ámbar'],['rosa','Rosa'],['lila','Lila']];

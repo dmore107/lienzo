@@ -74,7 +74,7 @@ mod cred {
     pub fn delete() {}
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn gemini_status() -> bool {
     cred::get().is_some()
 }
@@ -101,7 +101,7 @@ pub async fn set_gemini_key(key: String) -> Result<(), String> {
     cred::set(&key)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_gemini_key() {
     cred::delete();
 }

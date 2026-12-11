@@ -377,7 +377,7 @@ pub struct Setup {
     downloading: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn transcribe_setup(state: State<AppState>, tr: State<Transcriber>) -> Setup {
     let p = prefs(&state);
     Setup {
@@ -495,7 +495,7 @@ pub fn cancel_download(tr: State<Transcriber>) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_model(state: State<AppState>, tr: State<Transcriber>, id: String) -> Result<(), String> {
     let m = find(&id).ok_or("Modelo desconocido")?;
     if tr.current.lock().map(|c| c.is_some()).unwrap_or(false) && prefs(&state).model == id {
@@ -527,7 +527,7 @@ pub fn cancel_transcription(app: AppHandle, id: String) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_transcript(state: State<AppState>, id: String) -> Result<Option<Transcript>, String> {
     let path = rec::session_dir(&state, &id).join("transcripcion.json");
     if !path.exists() {

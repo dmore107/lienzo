@@ -295,9 +295,13 @@ mark.hl{color:var(--ink);font-weight:600;background:var(--hl);border:1px solid v
 body.compact header{padding:0}
 body.compact .top,body.compact .track,body.compact .sub,body.compact .hint{display:none}
 body.compact .cbar{display:flex}
-body.compact .app{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-body.compact header{grid-column:1}
-body.compact .board{margin:0 8px 8px;border-radius:14px}
+body.compact .app{grid-template-columns:var(--hw) minmax(0,1fr) var(--pw);grid-template-rows:auto 1fr;
+  --hw:54px;--pw:56px;transition:grid-template-columns .42s var(--ease)}
+body.compact.rail-hours .app{--hw:min(164px,40vw)}
+body.compact.rail-pins .app{--pw:min(216px,48vw)}
+body.compact header{grid-column:1/-1}
+body.compact .stage{grid-column:2;grid-row:2;min-width:0}
+body.compact .board{margin:0 0 8px;border-radius:14px}
 body.compact #layer{bottom:0;height:auto!important;overflow-y:auto;overflow-x:hidden;padding:10px;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin}
 body.compact .card{position:relative;left:auto!important;top:auto!important;width:auto;flex:none;padding:10px 11px 9px;border-radius:14px;cursor:default}
 body.compact .card:hover{transform:translateY(-2px)}
@@ -306,19 +310,61 @@ body.compact .body img{height:auto;max-height:120px}
 body.compact .acts{top:5px;right:5px}
 body.compact .acts button{width:22px;height:22px}
 body.compact .acts svg{width:12px;height:12px}
-body.compact .side{position:fixed;top:44px;right:8px;bottom:8px;width:min(260px,80vw);border:1px solid var(--cardb);border-radius:16px;background:var(--sheet);z-index:20;box-shadow:0 24px 50px -20px rgba(0,0,0,.4);
-  opacity:0;transform:translateX(16px) scale(.97);pointer-events:none;transition:opacity .3s,transform .45s var(--spring)}
-body.compact.show-pins .side{opacity:1;transform:none;pointer-events:auto}
+/* Barras laterales de vidrio (horas a la izquierda, fijados a la derecha): plegadas muestran lo
+   esencial; al pasar el mouse se abren y empujan el tablero, sin taparlo */
+.hrail,.rhead,.pmini{display:none}
+body.compact .hrail,body.compact .side{grid-row:2;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+  margin:0 8px 8px;border-radius:14px;border:1px solid var(--cardb);background:var(--surface);
+  backdrop-filter:blur(22px) saturate(1.4);box-shadow:inset 0 1px 0 var(--hi),0 10px 30px -22px rgba(0,0,0,.45);
+  transition:background .3s,box-shadow .3s}
+body.compact .hrail{grid-column:1;margin-right:6px}
+body.compact .side{grid-column:3;margin-left:6px}
+body.compact.rail-hours .hrail,body.compact.rail-pins .side{background:var(--sheet);box-shadow:inset 0 1px 0 var(--hi),0 18px 40px -24px rgba(0,0,0,.5)}
+body.compact .rhead{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 5px;color:var(--ink3);font-size:10.5px;flex:none}
+body.compact .rhead svg{width:14px;height:14px}
+body.compact .rhead b{font-weight:600}
+body.compact.rail-pins .side .rhead{display:none}
+/* Mini línea de tiempo */
+.hlist{flex:1;overflow-y:auto;overflow-x:hidden;padding:2px 5px 8px;display:flex;flex-direction:column;gap:2px;scrollbar-width:none}
+.hlist::-webkit-scrollbar{display:none}
+.hday .dl{display:none}
+body.compact.rail-hours .hday .dl{display:inline}
+body.compact.rail-hours .hday .ds{display:none}
+.hday{font-size:9.5px;color:var(--ink3);text-align:center;padding:7px 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em}
+.hr{position:relative;display:flex;align-items:baseline;justify-content:center;gap:0;border:0;background:none;color:var(--ink2);
+  padding:6px 4px;border-radius:9px;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums;flex:none;transition:background .2s,color .2s}
+.hr:hover{background:var(--hover);color:var(--ink)}
+.hr.on{background:var(--selbg);color:var(--selfg)}
+.hr.now:not(.on) .hn{color:var(--ink);font-weight:600}
+.hr .hf,.hr .hc{display:none}
+.hr i{position:absolute;left:50%;bottom:2px;height:2px;width:calc(var(--n) * 1.5px);max-width:20px;transform:translateX(-50%);border-radius:1px;background:currentColor;opacity:.35}
+.hr.on i{opacity:.6}
+body.compact.rail-hours .hday{text-align:left;padding-left:8px;font-size:10.5px}
+body.compact.rail-hours .hr{justify-content:flex-start;padding:6px 8px}
+body.compact.rail-hours .hr .hf{display:inline;opacity:.55}
+body.compact.rail-hours .hr .hc{display:inline;margin-left:auto;font-size:10.5px;color:inherit;opacity:.6}
+body.compact.rail-hours .hr i{display:none}
+/* Fijados plegados: mosaico de 40 px con la imagen o las dos primeras letras */
+body.compact:not(.rail-pins) .side .seg,body.compact:not(.rail-pins) .side .pempty,body.compact:not(.rail-pins) .side .sfoot{display:none!important}
+body.compact:not(.rail-pins) .plist{padding:2px 7px 10px;gap:6px;align-items:center;scrollbar-width:none}
+body.compact:not(.rail-pins) .pin{width:40px;height:40px;flex:none;padding:0;border-radius:11px;display:grid;place-items:center;overflow:hidden;animation:none}
+body.compact:not(.rail-pins) .pin:hover{transform:scale(1.06);box-shadow:none}
+body.compact:not(.rail-pins) .pin p,body.compact:not(.rail-pins) .pin .pdate,body.compact:not(.rail-pins) .pin .pacts,body.compact:not(.rail-pins) .pin .grip{display:none}
+body.compact:not(.rail-pins) .pin img{width:100%;height:100%;border-radius:0;filter:none}
+body.compact:not(.rail-pins) .pin .pmini{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);letter-spacing:-.02em}
 body.compact .side .seg{margin:10px 10px 8px}
+body.compact .side .seg button{padding:6px 6px;font-size:11.5px;gap:4px}
+body.compact .side .seg button svg{width:13px;height:13px}
+body.compact .side .cnt{padding:1px 5px}
+body.compact .plist{padding:4px 9px 10px}
+body.compact .pin p{padding-right:0}
 body.compact .empty{font-size:12px}
 body.compact .toast{bottom:16px;font-size:12px}
 body.compact .sheet{width:94vw}
-#cPins.on,#bCompact.on{background:var(--selbg);color:var(--selfg)}
+#bCompact.on{background:var(--selbg);color:var(--selfg)}
 
 @media (max-width:900px){
-  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr 200px}
-  header{grid-column:1}
-  .side{border-left:0;border-top:1px solid var(--line)}
+  .app{grid-template-columns:1fr 240px}
   #parent{min-width:0}
   .sbtn kbd,.themes{display:none}
 }

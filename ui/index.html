@@ -52,13 +52,18 @@
       <button class="ib sm" id="cNew" title="Nueva nota"><span data-i="plus"></span></button>
       <button class="ib sm" data-rec title="Grabar (Alt+Shift+R)"><span data-i="mic"></span></button>
       <button class="ib sm" data-bit title="Bitácora (Alt+Shift+B)"><span data-i="clock"></span></button>
-      <button class="ib sm" id="cPins" title="Fijados"><span data-i="pin"></span></button>
       <button class="ib sm" id="cSearch" title="Buscar (Ctrl+K)"><span data-i="search"></span></button>
       <button class="ib sm" data-op title="Opacidad"><span data-i="drop"></span></button>
       <button class="ib sm" id="cExpand" title="Agrandar"><span data-i="expand"></span></button>
       <button class="ib sm" id="cHide" title="Ocultar (Esc)"><span data-i="x"></span></button>
     </div>
   </header>
+
+  <!-- Vista compacta: mini línea de tiempo; al pasar el mouse se despliegan las horas anteriores -->
+  <nav class="hrail" id="hrail" aria-label="Horas">
+    <div class="rhead"><span data-i="clock"></span></div>
+    <div class="hlist" id="hlist"></div>
+  </nav>
 
   <main class="stage">
     <div class="recbar" id="recBar" hidden>
@@ -76,6 +81,7 @@
   </main>
 
   <aside class="side" id="side">
+    <div class="rhead" title="Fijados"><span data-i="pin"></span><b id="railCount">0</b></div>
     <div class="seg" id="tabs">
       <span class="ind"></span>
       <button data-t="pins"><span data-i="pin"></span>Fijados<span class="cnt" id="pinCount">0</span></button>
