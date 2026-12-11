@@ -415,7 +415,7 @@ function renderSide(){
   moveInd('#tabs',document.querySelector(`#tabs button[data-t="${state.tab}"]`));
   const isT=state.tab==='trash', list=isT?trash:pins;
   $('#sideList').innerHTML=list.map(i=>{
-    const prev=i.type==='image'?`<img src="${i.thumb||i.src}" alt="" draggable="false" loading="lazy">`:isSess(i)?`<p>${esc(sessTitle(i))}</p>`:`<p>${esc(i.content)}</p><span class="pmini">${esc(mini(i.content))}</span>`;
+    const prev=i.type==='image'?`<img src="${i.thumb||i.src}" alt="" draggable="false" loading="lazy">`:isSess(i)?`<p>${esc(sessTitle(i))}</p><span class="pmini">${esc(mini(sessTitle(i)))}</span>`:`<p>${esc(i.content)}</p><span class="pmini">${esc(mini(i.content))}</span>`;
     const acts=isT
       ?`<button data-a="restore" title="Restaurar">${I.restore}</button><button data-a="kill" title="Eliminar definitivamente">${I.x}</button>`
       :`<button data-a="copy" title="Copiar">${I.copy}</button><button data-a="unpin" title="Quitar de fijados">${I.x}</button>`;
