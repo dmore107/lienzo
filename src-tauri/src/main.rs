@@ -580,21 +580,16 @@ fn system_colors() -> SysColors {
 const COMPACT_SIZE: (f64, f64) = (460.0, 740.0);
 const FULL_SIZE: (f64, f64) = (1180.0, 800.0);
 
-/// Alto deseado, sin pasar del área útil de la pantalla (portátiles de 768 px).
-fn max_height(w: &tauri::WebviewWindow, want: f64) -> f64 {
-    match w.current_monitor() {
-        Ok(Some(m)) => want.min(m.work_area().size.height as f64 / m.scale_factor() - 32.0).max(420.0),
-        _ => want,
+/// Alto deseado, sin pasar del área útil de esa pantalla (portátiles de 768 px).
+fn fit_to(m: Option<tauri::Monitor>, want: f64) -> f64 {
+    match m {
+        Some(m) => want.min(m.work_area().size.height as f64 / m.scale_factor() - 32.0).max(420.0),
+        None => want,
     }
 }
 
-/// Al abrir: si la ventana no cabe en la pantalla, se acorta y se vuelve a centrar.
-fn fit_height(w: &tauri::WebviewWindow, want: f64) {
-    let h = max_height(w, want);
-    if h < want {
-        let _ = w.set_size(tauri::LogicalSize::new(FULL_SIZE.0, h));
-        let _ = w.center();
-    }
+fn max_height(w: &tauri::WebviewWindow, want: f64) -> f64 {
+    fit_to(w.current_monitor().ok().flatten(), want)
 }
 
 /// Cambia entre la vista compacta (tipo widget, abajo a la derecha) y la completa (centrada).
@@ -656,7 +651,10 @@ fn main() {
             };
             // La ventana se crea aquí para que, en modo portable, sus datos también queden en "datos"
             let wcfg = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("falta la ventana principal")?;
-            let mut wb = tauri::WebviewWindowBuilder::from_config(app.handle(), &wcfg)?;
+            // El alto se ajusta a la pantalla antes de crearla: corregirlo después con set_size no
+            // surtía efecto y la ventana tapaba la barra de tareas en pantallas de 1080 px con escala 125 %.
+            let h = fit_to(app.primary_monitor().ok().flatten(), FULL_SIZE.1);
+            let mut wb = tauri::WebviewWindowBuilder::from_config(app.handle(), &wcfg)?.inner_size(FULL_SIZE.0, h);
             if let Some(d) = &portable_dir {
                 wb = wb.data_directory(d.join("webview"));
             }
@@ -776,7 +774,6 @@ fn main() {
                     let _ = window_vibrancy::apply_mica(&w, None)
                         .or_else(|_| window_vibrancy::apply_blur(&w, Some((0, 0, 0, 0))));
                 }
-                fit_height(&w, FULL_SIZE.1);
                 if !autostarted {
                     let _ = w.show();
                     let _ = w.set_focus();

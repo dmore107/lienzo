@@ -463,7 +463,7 @@ function renderHours(){
   let day=null, html='';
   for(const h of hours){
     const d=startOfDay(h);
-    if(d!==day){day=d;const s=d===startOfDay(now)?'Hoy':d===startOfDay(now)-D?'Ayer':new Date(h).toLocaleDateString('es-CO',{day:'numeric',month:'short'}).replace(/\./g,'');
+    if(d!==day){day=d;const s=d===startOfDay(now)?'Hoy':d===startOfDay(now)-D?'Ayer':new Date(h).toLocaleDateString('es-CO',{day:'numeric',month:'short'}).replace(/\./g,'').replace(/ de /g,' ');
       html+=`<div class="hday"><span class="dl">${esc(dayName(h))}</span><span class="ds">${esc(s)}</span></div>`}
     const n=counts.get(h), hh=pad(new Date(h).getHours());
     html+=`<button class="hr${h===sel?' on':''}${h===now?' now':''}" data-h="${h}" title="${esc(dayName(h))} · ${hh}:00 — ${n} ${n===1?'elemento':'elementos'}">`
